@@ -106,6 +106,12 @@
         <FILE id="JsGrd2" name="JivSequencerGridPanel.h" compile="0" resource="0" file="Source/sequencer/JivSequencerGridPanel.h"/>
         <FILE id="JsRet1" name="JivSequencerRetroPanel.cpp" compile="1" resource="0" file="Source/sequencer/JivSequencerRetroPanel.cpp"/>
         <FILE id="JsRet2" name="JivSequencerRetroPanel.h" compile="0" resource="0" file="Source/sequencer/JivSequencerRetroPanel.h"/>
+        <FILE id="JsTrk1" name="JivSequencerTrackerPanel.cpp" compile="1" resource="0" file="Source/sequencer/JivSequencerTrackerPanel.cpp"/>
+        <FILE id="JsTrk2" name="JivSequencerTrackerPanel.h" compile="0" resource="0" file="Source/sequencer/JivSequencerTrackerPanel.h"/>
+        <FILE id="JsHlp1" name="JivSequencerHelp.cpp" compile="1" resource="0" file="Source/sequencer/JivSequencerHelp.cpp"/>
+        <FILE id="JsHlp2" name="JivSequencerHelp.h" compile="0" resource="0" file="Source/sequencer/JivSequencerHelp.h"/>
+        <FILE id="JsPal1" name="JivSequencerPalette.h" compile="0" resource="0" file="Source/sequencer/JivSequencerPalette.h"/>
+        <FILE id="JsTmn1" name="JivTransportMenus.h" compile="0" resource="0" file="Source/sequencer/JivTransportMenus.h"/>
         <FILE id="JsView" name="SequencerViewMenu.h" compile="0" resource="0" file="Source/sequencer/SequencerViewMenu.h"/>
         <FILE id="JsSf1" name="JivSequencerSongsFile.cpp" compile="1" resource="0" file="Source/sequencer/JivSequencerSongsFile.cpp"/>
         <FILE id="JsSf2" name="JivSequencerSongsFile.h" compile="0" resource="0" file="Source/sequencer/JivSequencerSongsFile.h"/>

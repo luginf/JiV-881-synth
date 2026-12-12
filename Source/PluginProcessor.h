@@ -560,11 +560,21 @@ public:
     // Android app re-reads them itself. Only ever a UI choice: all views drive the same engine.
     bool sequencerGridMode = false;
     bool sequencerRetroMode = false;
+    bool sequencerTrackerMode = false; // the fourth view (JivSequencerTrackerPanel); exclusive with the others
     bool getSequencerGridMode() const { return sequencerGridMode; }
     bool getSequencerRetroMode() const { return sequencerRetroMode; }
+    bool getSequencerTrackerMode() const { return sequencerTrackerMode; }
     void setSequencerGridMode(bool grid) { setSequencerView(grid ? seqview::View::grid : seqview::View::classic); }
     void setSequencerRetroMode(bool retro) { setSequencerView(retro ? seqview::View::retro : seqview::View::classic); }
+    void setSequencerTrackerMode(bool tracker) { setSequencerView(tracker ? seqview::View::tracker : seqview::View::classic); }
     void setSequencerView(seqview::View view);
+
+    // Tracker view (JivSequencerHost): its size in percent, persisted in settings.ini, and the notes played
+    // since the last call (real MIDI input + on-screen keyboard), which is how it takes note entry.
+    int trackerZoom = 100;
+    int getTrackerZoom() const override { return trackerZoom; }
+    void setTrackerZoom(int percent) override;
+    std::vector<NoteEntry> takeNoteEntries() override;
 
     // Retro view settings (JivSequencerHost), persisted in settings.ini.
     juce::String retroKeyBindings;
@@ -644,6 +654,10 @@ private:
 
     // VirtualKeyboard support - see the VirtualKeyboardHost overrides above.
     juce::MidiMessageCollector keyboardCollector;
+    void queueNote(int channel, int note, float velocity, bool on); // injectTestNote() without the note entry
+    void addNoteEntry(int note, int velocity);
+    juce::SpinLock noteEntryLock;
+    std::vector<NoteEntry> noteEntries;
     // Scratch buffer for the MIDI Remap pass in processBlock() - see its comment there.
     juce::MidiBuffer midiRemapScratch;
     std::array<std::atomic<bool>, 128> noteActiveTable{};

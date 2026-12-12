@@ -15,6 +15,8 @@
 #include "sequencer/JivSequencerPanel.h"
 #include "sequencer/JivSequencerGridPanel.h"
 #include "sequencer/JivSequencerRetroPanel.h"
+#include "sequencer/JivSequencerTrackerPanel.h"
+#include "sequencer/JivSequencerHelp.h"
 #include "ui/widgets/CollapseHandle.h"
 #include "ui/widgets/LCDisplay.h"
 #include "ui/widgets/TabBar.h"
@@ -154,12 +156,16 @@ private:
     // nullptr in every VST3/AU/LV2 instance, and in a Standalone instance too until Alan turns
     // the feature on in Settings.
     CollapseHandle sequencerHandle;
-    // Exactly one of these three exists while the sequencer is on: the classic strip, the
-    // retro LCD view or the piano roll, per processor.getSequencerRetroMode()/
-    // getSequencerGridMode() (see refreshSequencerVisibility()).
+    // Exactly one of these four exists while the sequencer is on: the classic strip, the
+    // retro LCD view, the piano roll or the tracker, per processor.getSequencerRetroMode()/
+    // getSequencerGridMode()/getSequencerTrackerMode() (see refreshSequencerVisibility()).
     std::unique_ptr<JivSequencerPanel> sequencerPanel;
     std::unique_ptr<JivSequencerGridPanel> sequencerGridPanel;
     std::unique_ptr<JivSequencerRetroPanel> sequencerRetroPanel;
+    std::unique_ptr<JivSequencerTrackerPanel> sequencerTrackerPanel;
+    // The sequencer help overlay: covers the whole editor while open (F1, or the right-click menu).
+    JivSequencerHelp sequencerHelp;
+    void showSequencerHelp();
     void appendSequencerMenu(juce::PopupMenu &menu);
     void showAppContextMenu();
     bool sequencerCollapsed = false;
@@ -167,6 +173,7 @@ private:
     {
         if (sequencerGridPanel != nullptr) return sequencerGridPanel.get();
         if (sequencerRetroPanel != nullptr) return sequencerRetroPanel.get();
+        if (sequencerTrackerPanel != nullptr) return sequencerTrackerPanel.get();
         return sequencerPanel.get();
     }
 

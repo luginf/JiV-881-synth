@@ -52,6 +52,12 @@ const std::vector<VirtualKeyboard::TrackerKey> &VirtualKeyboard::trackerKeys() {
 	return keys;
 }
 
+int VirtualKeyboard::semitoneForPcKey(juce::juce_wchar c, bool azerty) {
+	for (const auto &k : trackerKeys())
+		if ((azerty ? k.azerty : k.qwerty) == c) return k.semitoneFromBase;
+	return -1;
+}
+
 VirtualKeyboard::VirtualKeyboard(VirtualKeyboardHost &h) : host(h) {
 	// Restores whatever config the processor was last set to - see VirtualKeyboardHost's own
 	// accessors for why the host, not this component, is the actual source of truth.

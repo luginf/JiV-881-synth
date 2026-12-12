@@ -320,20 +320,28 @@ void savePersistedMainFullMix(bool enabled) {
   iniUpdate({{"audio", "main_full_mix", enabled ? "1" : "0"}});
 }
 
-// Sequencer view (seqview::View: 0 classic, 1 retro, 2 grid) and the grid view's row height.
-void loadPersistedSequencerView(bool &gridMode, bool &retroMode, int &rowHeight) {
+// Sequencer view (seqview::View: 0 classic, 1 retro, 2 grid, 3 tracker), the grid view's row height and the
+// tracker view's size in percent.
+void loadPersistedSequencerView(bool &gridMode, bool &retroMode, bool &trackerMode, int &rowHeight, int &trackerZoom) {
   auto d = readIni();
   if (!iniHas(d, "sequencer", "view"))
     return;
   const int view = iniGet(d, "sequencer", "view").getIntValue();
   retroMode = view == (int)seqview::View::retro;
   gridMode = view == (int)seqview::View::grid;
+  trackerMode = view == (int)seqview::View::tracker;
   rowHeight = juce::jlimit(0, 200, iniGet(d, "sequencer", "grid_row_height", "0").getIntValue());
+  trackerZoom = juce::jlimit(100, 250, iniGet(d, "sequencer", "tracker_zoom", "100").getIntValue());
 }
 
-void savePersistedSequencerView(bool gridMode, bool retroMode, int rowHeight) {
-  const auto view = retroMode ? seqview::View::retro : gridMode ? seqview::View::grid : seqview::View::classic;
-  iniUpdate({{"sequencer", "view", juce::String((int)view)}, {"sequencer", "grid_row_height", juce::String(rowHeight)}});
+void savePersistedSequencerView(bool gridMode, bool retroMode, bool trackerMode, int rowHeight, int trackerZoom) {
+  const auto view = retroMode ? seqview::View::retro
+                  : gridMode ? seqview::View::grid
+                  : trackerMode ? seqview::View::tracker
+                  : seqview::View::classic;
+  iniUpdate({{"sequencer", "view", juce::String((int)view)},
+             {"sequencer", "grid_row_height", juce::String(rowHeight)},
+             {"sequencer", "tracker_zoom", juce::String(trackerZoom)}});
 }
 
 // Keyboard and sequencer pane heights and folded state, clamped by the editor's own limits.
@@ -421,6 +429,7 @@ VirtualJVProcessor::VirtualJVProcessor()
           makeBusesProperties()) {
 
   loadPersistedKeyboardSettings(keyboardPcInput, keyboardPcLayout);
+  noteEntries.reserve(256);
   keyboardNumOctaves = juce::jlimit(0, 4, loadPersistedKeyboardOctaves());
   keyboardVelocity = juce::jlimit(1, 127, loadPersistedKeyboardVelocity());
   loadPersistedWindowSize(savedWindowW, savedWindowH);
@@ -465,7 +474,7 @@ VirtualJVProcessor::VirtualJVProcessor()
 
   if (wrapperType == juce::AudioProcessor::wrapperType_Standalone) {
     sequencerEnabled = loadPersistedSequencerEnabled();
-    loadPersistedSequencerView(sequencerGridMode, sequencerRetroMode, gridRowHeight);
+    loadPersistedSequencerView(sequencerGridMode, sequencerRetroMode, sequencerTrackerMode, gridRowHeight, trackerZoom);
     loadPersistedPaneHeights(keyboardPaneH, sequencerPaneH, keyboardCollapsed, sequencerCollapsed);
     loadPersistedSequencerRetro(retroLcdCompactMode, retroKeyBindings);
   }
@@ -2264,11 +2273,13 @@ void VirtualJVProcessor::setSequencerEnabled(bool enabled) {
 void VirtualJVProcessor::setSequencerView(seqview::View view) {
   const bool retro = view == seqview::View::retro;
   const bool grid = view == seqview::View::grid;
-  if (retro == sequencerRetroMode && grid == sequencerGridMode)
+  const bool tracker = view == seqview::View::tracker;
+  if (retro == sequencerRetroMode && grid == sequencerGridMode && tracker == sequencerTrackerMode)
     return;
   sequencerRetroMode = retro;
   sequencerGridMode = grid;
-  savePersistedSequencerView(sequencerGridMode, sequencerRetroMode, gridRowHeight);
+  sequencerTrackerMode = tracker;
+  savePersistedSequencerView(sequencerGridMode, sequencerRetroMode, sequencerTrackerMode, gridRowHeight, trackerZoom);
 
   if (auto editor = safeActiveEditor())
     if (auto e = dynamic_cast<VirtualJVEditor *>(editor))
@@ -2348,11 +2359,34 @@ void VirtualJVProcessor::setGridRowHeight(int pixels) {
   if (pixels == gridRowHeight)
     return;
   gridRowHeight = pixels;
-  savePersistedSequencerView(sequencerGridMode, sequencerRetroMode, gridRowHeight);
+  savePersistedSequencerView(sequencerGridMode, sequencerRetroMode, sequencerTrackerMode, gridRowHeight, trackerZoom);
 }
 
 void VirtualJVProcessor::auditionTrackNote(int track, int note, int velocity, bool on) {
-  injectTestNote(sequencerEngine.channelForTrack(track), note, static_cast<float>(velocity) / 127.0f, on);
+  // Not injectTestNote(): an audition is no note entry for the tracker view.
+  queueNote(sequencerEngine.channelForTrack(track), note, static_cast<float>(velocity) / 127.0f, on);
+}
+
+void VirtualJVProcessor::setTrackerZoom(int percent) {
+  percent = juce::jlimit(100, 250, percent);
+  if (percent == trackerZoom)
+    return;
+  trackerZoom = percent;
+  savePersistedSequencerView(sequencerGridMode, sequencerRetroMode, sequencerTrackerMode, gridRowHeight, trackerZoom);
+}
+
+void VirtualJVProcessor::addNoteEntry(int note, int velocity) {
+  const juce::SpinLock::ScopedLockType lock(noteEntryLock);
+  if (noteEntries.size() < 256)
+    noteEntries.push_back({note, velocity});
+}
+
+std::vector<JivSequencerHost::NoteEntry> VirtualJVProcessor::takeNoteEntries() {
+  std::vector<NoteEntry> out;
+  const juce::SpinLock::ScopedLockType lock(noteEntryLock);
+  out.swap(noteEntries);
+  noteEntries.reserve(256); // keeps addNoteEntry() allocation free on the audio thread
+  return out;
 }
 
 void VirtualJVProcessor::exportSequencerSongs(const juce::File &file) {
@@ -3864,6 +3898,16 @@ void VirtualJVProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
   // dspLoadMeasurer.getLoadAsPercentage().
   juce::AudioProcessLoadMeasurer::ScopedTimer loadTimer(dspLoadMeasurer, buffer.getNumSamples());
 
+  // Notes from a real MIDI input feed the tracker view's note entry (the on-screen keyboard's own go through
+  // injectTestNote()). Only while that view is showing, so the queue never fills up unread.
+  if (sequencerTrackerMode)
+    for (const auto metadata : midiMessages)
+    {
+      const auto m = metadata.getMessage();
+      if (m.isNoteOnOrOff())
+        addNoteEntry(m.getNoteNumber(), m.isNoteOn() ? m.getVelocity() : 0);
+    }
+
   // The on-screen VirtualKeyboard's notes, queued by injectTestNote() - merged in exactly the
   // same way a real MIDI IN port's messages would be.
   keyboardCollector.removeNextBlockOfMessages(midiMessages, buffer.getNumSamples());
@@ -4327,6 +4371,14 @@ void VirtualJVProcessor::setStateInformation(const void *data, int sizeInBytes)
 }
 
 void VirtualJVProcessor::injectTestNote(int channel, int note, float velocity, bool on) {
+  // The tracker view's note entry takes ONE copy of what the on-screen keyboard plays (it sends one per channel
+  // when MIDI Remap is off).
+  if (sequencerTrackerMode && (keyboardMidiRemap || channel == 1))
+    addNoteEntry(note, on ? juce::jlimit(1, 127, juce::roundToInt(velocity * 127.0f)) : 0);
+  queueNote(channel, note, velocity, on);
+}
+
+void VirtualJVProcessor::queueNote(int channel, int note, float velocity, bool on) {
   // GitHub issue #13: without MIDI Remap the on-screen keyboard sends the note on all 16 channels, and Patch mode forces
   // every message onto the one channel (processBlock()): 16 identical Note Ons stacked up, far too loud, distorted, and
   // stealing voices (timbre changing on higher notes). In Patch mode a single copy is enough.

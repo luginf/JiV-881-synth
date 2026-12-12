@@ -263,6 +263,7 @@ SettingsTab::SettingsTab(VirtualJVProcessor &p) : processor(p)
     sequencerViewCombo.addItem("Classic", 1);
     sequencerViewCombo.addItem("Retro", 2);
     sequencerViewCombo.addItem("Grid", 3);
+    sequencerViewCombo.addItem("Tracker", 4);
     sequencerViewCombo.setSelectedId((int)seqview::current(processor) + 1, juce::dontSendNotification);
     sequencerViewCombo.onChange = [this]
     {

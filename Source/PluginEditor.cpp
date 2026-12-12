@@ -70,6 +70,7 @@ VirtualJVEditor::VirtualJVEditor(VirtualJVProcessor &p)
     sequencerCollapsed = processor.sequencerCollapsed;
     virtualKeyboard.setVisible(!keyboardCollapsed);
     addAndMakeVisible(bottomGrip);
+    addChildComponent(sequencerHelp);
 
     keyboardHandle.onDragStart = [this] { dragStartWindowH = getHeight(); };
     keyboardHandle.onDrag = [this](int dy)
@@ -438,6 +439,7 @@ void VirtualJVEditor::resized()
     }
     bottomGrip.setVisible(gripH > 0);
     bottomGrip.setBounds(0, y, getWidth(), gripH);
+    sequencerHelp.setBounds(getLocalBounds());
 }
 
 // A thin line at the right edge of the tabs area when it keeps its minimum width in a wider window.
@@ -456,15 +458,18 @@ void VirtualJVEditor::refreshSequencerVisibility()
 
     const bool wantRetro = wantIt && processor.getSequencerRetroMode();
     const bool wantGrid = wantIt && !wantRetro && processor.getSequencerGridMode();
+    const bool wantTracker = wantIt && !wantRetro && !wantGrid && processor.getSequencerTrackerMode();
 
     // Swap the view when the choice changed (or drop everything when turned off) - the engine
     // and every song live in the processor, so a view is just a lens and can be destroyed/
     // recreated freely.
-    if (!wantIt || wantRetro != (sequencerRetroPanel != nullptr) || wantGrid != (sequencerGridPanel != nullptr))
+    if (!wantIt || wantRetro != (sequencerRetroPanel != nullptr) || wantGrid != (sequencerGridPanel != nullptr)
+        || wantTracker != (sequencerTrackerPanel != nullptr))
     {
         sequencerPanel.reset();
         sequencerGridPanel.reset();
         sequencerRetroPanel.reset();
+        sequencerTrackerPanel.reset();
     }
 
     if (wantIt && activeSequencerView() == nullptr)
@@ -479,6 +484,12 @@ void VirtualJVEditor::refreshSequencerVisibility()
             sequencerGridPanel = std::make_unique<JivSequencerGridPanel>(processor);
             addAndMakeVisible(*sequencerGridPanel);
         }
+        else if (wantTracker)
+        {
+            sequencerTrackerPanel = std::make_unique<JivSequencerTrackerPanel>(processor);
+            sequencerTrackerPanel->isCovered = [this] { return sequencerHelp.isVisible(); };
+            addAndMakeVisible(*sequencerTrackerPanel);
+        }
         else
         {
             sequencerPanel = std::make_unique<JivSequencerPanel>(processor);
@@ -486,6 +497,7 @@ void VirtualJVEditor::refreshSequencerVisibility()
         }
         addAndMakeVisible(sequencerHandle);
         activeSequencerView()->setVisible(!sequencerCollapsed);
+        sequencerHelp.toFront(false); // the overlay stays above whichever view was just created
     }
     else if (!wantIt)
     {
@@ -607,7 +619,14 @@ void VirtualJVEditor::appendSequencerMenu(juce::PopupMenu &menu)
 
     menu.addSeparator();
     seqview::addSubmenu(menu, seqview::current(processor),
-                        [this](seqview::View v) { processor.setSequencerView(v); });
+                        [this](seqview::View v) { processor.setSequencerView(v); }, "Sequencer", true);
+    menu.addItem("Sequencer help... (F1)", [this] { showSequencerHelp(); });
+}
+
+void VirtualJVEditor::showSequencerHelp()
+{
+    sequencerHelp.toFront(true);
+    sequencerHelp.show(seqview::current(processor));
 }
 
 void VirtualJVEditor::showAppContextMenu()
@@ -643,5 +662,19 @@ void VirtualJVEditor::mouseDown(const juce::MouseEvent &e)
 // shared ancestor. Same idea as the D-110 editor's own keyPressed().
 bool VirtualJVEditor::keyPressed(const juce::KeyPress &key)
 {
+    if (sequencerHelp.isVisible())
+        return sequencerHelp.keyPressed(key);
+    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone && processor.getSequencerEnabled()
+        && key.isKeyCode(juce::KeyPress::F1Key))
+    {
+        showSequencerHelp();
+        return true;
+    }
+    // The tracker view's keys. A click on the piano leaves the focus there; without PC keyboard input the
+    // piano plays no notes from the keys, so the tracker can take them all. With it, forwarding notes would
+    // write each one twice.
+    if (sequencerTrackerPanel != nullptr)
+        return processor.getKeyboardPcInputEnabled() ? sequencerTrackerPanel->navigationKeyPressed(key)
+                                                     : sequencerTrackerPanel->keyPressed(key);
     return sequencerRetroPanel != nullptr && sequencerRetroPanel->keyPressed(key);
 }

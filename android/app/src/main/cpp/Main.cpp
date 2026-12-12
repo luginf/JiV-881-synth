@@ -31,6 +31,8 @@
 #include "sequencer/JivSequencerPanel.h"
 #include "sequencer/JivSequencerGridPanel.h"
 #include "sequencer/JivSequencerRetroPanel.h"
+#include "sequencer/JivSequencerTrackerPanel.h"
+#include "sequencer/JivSequencerHelp.h"
 #include "sequencer/SequencerViewMenu.h"
 
 // Browse view's own test-note button (Alan's request, 2026-09-21, same as the D-110 Android port's
@@ -166,14 +168,17 @@ public:
 			                     : juce::BorderSize<int>(kStatusBarInset, 0, kNavBarInset, 0);
 		}
 		area = insets.subtractedFrom(area);
+		const auto fullArea = area; // the help overlay covers everything inside the system bars
 
 		// The sequencer has its own transport row with a bar-menu button that already carries
 		// the app's own hamburger (see onBarMenuButtonExtra below), so hide this row while it's
 		// showing and give it the full height instead - same reasoning as the D110 port's own
 		// grid-sequencer treatment. The retro view has no bar-menu button of its own, so there
 		// the row stays (its hamburger is then the way back to this app's menu).
+		// The tracker view has no bar-menu button either, so it keeps this row like the retro one.
 		const bool retroView = processor.getSequencerRetroMode();
-		const bool inSequencer = currentView == View::Sequencer && !retroView;
+		const bool trackerView = !retroView && !processor.getSequencerGridMode() && processor.getSequencerTrackerMode();
+		const bool inSequencer = currentView == View::Sequencer && !retroView && !trackerView;
 		menuButton.setVisible(!inSequencer);
 		modeButton.setVisible(!inSequencer);
 		modeButton.setMode(currentMode());
@@ -210,9 +215,10 @@ public:
 		// getSequencerGridMode() (all three exist; only the chosen one is ever shown).
 		const bool pianoRoll = !retroView && processor.getSequencerGridMode();
 		const bool inSeq = currentView == View::Sequencer;
-		sequencerPanel->setVisible(inSeq && !retroView && !pianoRoll);
+		sequencerPanel->setVisible(inSeq && !retroView && !pianoRoll && !trackerView);
 		sequencerGridPanel->setVisible(inSeq && pianoRoll);
 		sequencerRetroPanel->setVisible(inSeq && retroView);
+		sequencerTrackerPanel->setVisible(inSeq && trackerView);
 
 		if (currentView == View::Browse) {
 			patchBrowser->setBounds(area);
@@ -228,6 +234,7 @@ public:
 			sequencerPanel->setBounds(area);
 			sequencerGridPanel->setBounds(area);
 			sequencerRetroPanel->setBounds(area);
+			sequencerTrackerPanel->setBounds(area);
 		} else {
 			const int panelH = juce::roundToInt(panelDisplay.heightForWidth((float)area.getWidth()));
 			panelDisplay.setBounds(area.removeFromTop(panelH));
@@ -241,6 +248,7 @@ public:
 				const int kbH = juce::jmin(area.getHeight(), juce::roundToInt(VirtualKeyboard::kRefH * kbScale));
 			keyboard.setBounds(area.removeFromTop(kbH));
 		}
+		if (sequencerHelp) sequencerHelp->setBounds(fullArea);
 	}
 
 private:
@@ -282,6 +290,10 @@ private:
 		sequencerRetroPanel = std::make_unique<JivSequencerRetroPanel>(processor);
 		addChildComponent(*sequencerRetroPanel);
 
+		if (sequencerTrackerPanel) removeChildComponent(sequencerTrackerPanel.get());
+		sequencerTrackerPanel = std::make_unique<JivSequencerTrackerPanel>(processor);
+		addChildComponent(*sequencerTrackerPanel);
+
 		// The desktop "Performance" and "Common" tabs, reached only from the hamburger menu (not from the
 		// mode button). Recreated with the other patch-dependent views.
 		for (auto *vp : { performanceViewport.get(), commonViewport.get() })
@@ -296,6 +308,12 @@ private:
 		commonViewport->setViewedComponent(commonTab.get(), false);
 		addChildComponent(*performanceViewport);
 		addChildComponent(*commonViewport);
+
+		// Last, so it covers every other view while it is open.
+		if (sequencerHelp) removeChildComponent(sequencerHelp.get());
+		sequencerHelp = std::make_unique<JivSequencerHelp>();
+		addChildComponent(*sequencerHelp);
+		sequencerTrackerPanel->isCovered = [this] { return sequencerHelp->isVisible(); };
 	}
 
 	// Browse view's NOTE (left: plays testNotePitch while pressed), HOLD (sustains it, and
@@ -570,7 +588,11 @@ private:
 				seqview::addSubmenu(seq, seqview::current(processor), [this](seqview::View v) {
 					processor.setSequencerView(v);
 					resized();
-				}, "Sequencer mode");
+				}, "Sequencer mode", true);
+				seq.addItem("Help...", [this] {
+					sequencerHelp->toFront(false);
+					sequencerHelp->show(seqview::current(processor));
+				});
 				m.addSubMenu(jivui::appModeName(mode), seq, true, nullptr, currentMode() == mode && currentView != View::Performance && currentView != View::Common);
 			} else {
 				m.addItem(jivui::appModeName(mode), true, currentView == (mode == jivui::AppMode::browse ? View::Browse : View::Keyboard),
@@ -652,6 +674,8 @@ private:
 	std::unique_ptr<JivSequencerPanel> sequencerPanel;
 	std::unique_ptr<JivSequencerGridPanel> sequencerGridPanel;
 	std::unique_ptr<JivSequencerRetroPanel> sequencerRetroPanel;
+	std::unique_ptr<JivSequencerTrackerPanel> sequencerTrackerPanel;
+	std::unique_ptr<JivSequencerHelp> sequencerHelp;
 	std::unique_ptr<juce::Viewport> performanceViewport, commonViewport;
 	std::unique_ptr<PerformanceTab> performanceTab;
 	std::unique_ptr<EditCommonTab> commonTab;
